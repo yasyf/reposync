@@ -88,7 +88,7 @@ jobs:
   test:
     needs: due
     if: >-
-      ${{ !cancelled() && (needs.due.outputs.due == 'true'
+      ${{ !cancelled() && ((github.event_name == 'schedule' && needs.due.outputs.due != 'false')
       || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
       || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'macos')
       && (github.event.action != 'labeled' || github.event.label.name == 'macos'))) }}
