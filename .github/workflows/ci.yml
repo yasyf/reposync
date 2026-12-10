@@ -48,8 +48,8 @@ jobs:
               [ "$head_tree" = "$tree" ] || continue
               run_ids="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success&per_page=10" --jq '.workflow_runs[].id')" || continue
               for run_id in $run_ids; do
-                passed="$(gh api "repos/$REPO/actions/runs/$run_id/jobs?per_page=100" --jq '[.jobs[] | select((.name == "lint" or .name == "vuln") and .conclusion == "success")] | length')" || continue
-                if [ "${passed:-0}" -ge 2 ]; then
+                passed="$(gh api "repos/$REPO/actions/runs/$run_id/jobs?per_page=100" --jq '[.jobs[] | select(.name == "lint" and .conclusion == "success")] | length')" || continue
+                if [ "${passed:-0}" -gt 0 ]; then
                   echo "$SHA has the tree of PR head $head, whose CI passed; skipping the rerun"
                   run=false
                   break 2
@@ -131,9 +131,6 @@ jobs:
       ) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      GOOS: darwin
-      GOARCH: arm64
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v6
@@ -141,30 +138,15 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: golangci-lint
+        if: ${{ !cancelled() }}
+        env:
+          GOOS: darwin
+          GOARCH: arm64
         uses: golangci/golangci-lint-action@v9
         with:
           version: latest
-
-  vuln:
-    needs: gate
-    if: >-
-      ${{ !cancelled() && (
-      (github.event_name == 'push' && needs.gate.outputs.run != 'false')
-      || (github.event_name == 'pull_request' && github.event.action != 'labeled')
-      || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
-      ) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      GOOS: darwin
-      GOARCH: arm64
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: true
       - name: govulncheck
+        if: ${{ !cancelled() }}
         run: |
-          GOOS='' GOARCH='' go install golang.org/x/vuln/cmd/govulncheck@latest
-          govulncheck ./...
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          GOOS=darwin GOARCH=arm64 govulncheck ./...
